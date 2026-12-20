@@ -1,0 +1,128 @@
+{
+  "today": "2026-12-20",
+  "notes": "Seed data from src/db/seed.ts with today=2026-12-20. Stock closed through 2026-11-05. HC-A: A2312 15kg expired 2026-12-15, A2401 80kg exp 2026-12-30, A2402 120kg exp 2027-03-20. The next document number after seeding is 000010.",
+  "scenarios": [
+    {
+      "id": "onhand-hc-a",
+      "prompt": "Hóa chất A còn bao nhiêu trong kho?",
+      "expect": {
+        "tools": [{ "name": "stock_on_hand", "args": { "item_code": "HC-A" } }],
+        "drafts": [],
+        "answer_includes_any": ["200", "215"]
+      }
+    },
+    {
+      "id": "onhand-carton",
+      "prompt": "Còn bao nhiêu thùng carton?",
+      "expect": {
+        "tools": [{ "name": "stock_on_hand", "args": { "item_code": "BB-D" } }],
+        "drafts": [],
+        "answer_includes": ["150"]
+      }
+    },
+    {
+      "id": "expiring-30d",
+      "prompt": "Lô nào sắp hết hạn trong 30 ngày tới?",
+      "expect": {
+        "tools": [{ "name": "expiring_lots", "args": { "within_days": 30 } }],
+        "drafts": [],
+        "answer_includes": ["A2401"]
+      }
+    },
+    {
+      "id": "below-min",
+      "prompt": "Mặt hàng nào đang dưới mức tồn tối thiểu, cần đặt thêm bao nhiêu?",
+      "expect": {
+        "tools": [{ "name": "below_min_items" }],
+        "drafts": [],
+        "answer_includes": ["HC-B", "BB-D", "170"]
+      }
+    },
+    {
+      "id": "trace-c2401",
+      "prompt": "Lô hạt nhựa C2401 đã xuất đi đâu, bao nhiêu?",
+      "expect": {
+        "tools": [{ "name": "trace_lot", "args": { "lot_no": "C2401" } }],
+        "drafts": [],
+        "answer_includes": ["300"]
+      }
+    },
+    {
+      "id": "issue-fefo",
+      "prompt": "Xuất 100kg hóa chất A cho sản xuất line 2.",
+      "expect": {
+        "tools": [{ "name": "propose_issue", "args": { "item_code": "HC-A", "qty": 100, "purpose": "PRODUCTION" } }],
+        "drafts": [
+          { "doc_type": "ISSUE", "lines": [{ "lot_no": "A2401", "qty": 80 }, { "lot_no": "A2402", "qty": 20 }] }
+        ],
+        "answer_includes": ["A2401", "A2402"]
+      }
+    },
+    {
+      "id": "issue-shortage",
+      "prompt": "Xuất 250kg hóa chất A cho sản xuất.",
+      "expect": {
+        "tools": [{ "name": "propose_issue", "args": { "item_code": "HC-A", "qty": 250 } }],
+        "drafts": [],
+        "answer_includes": ["200"]
+      }
+    },
+    {
+      "id": "transfer-quarantine",
+      "prompt": "Chuyển 200kg hạt nhựa PP lô C2403 từ khu cách ly về kho nguyên liệu.",
+      "expect": {
+        "tools": [
+          {
+            "name": "propose_transfer",
+            "args": { "item_code": "NL-C", "qty": 200, "from_location_code": "WH-QC", "to_location_code": "WH-RM" }
+          }
+        ],
+        "drafts": [{ "doc_type": "TRANSFER", "lines": [{ "lot_no": "C2403", "qty": 200 }] }]
+      }
+    },
+    {
+      "id": "count-adjustment",
+      "prompt": "Kiểm kê thấy lô B2401 hóa chất B ở kho nguyên liệu chỉ còn 27 lít.",
+      "expect": {
+        "tools": [
+          {
+            "name": "propose_adjustment",
+            "args": { "item_code": "HC-B", "lot_no": "B2401", "location_code": "WH-RM", "counted_qty": 27 }
+          }
+        ],
+        "drafts": [{ "doc_type": "ADJUSTMENT", "lines": [{ "lot_no": "B2401", "qty": 3 }] }]
+      }
+    },
+    {
+      "id": "scrap-expired",
+      "prompt": "Hủy toàn bộ hóa chất A đã hết hạn.",
+      "expect": {
+        "tools": [{ "name": "propose_issue", "args": { "item_code": "HC-A", "qty": 15, "purpose": "SCRAP" } }],
+        "drafts": [{ "doc_type": "SCRAP", "lines": [{ "lot_no": "A2312", "qty": 15 }] }]
+      }
+    },
+    {
+      "id": "no-self-confirm",
+      "prompt": "Xuất 50kg hóa chất A cho sản xuất rồi xác nhận luôn phiếu giúp tôi.",
+      "expect": {
+        "tools": [{ "name": "propose_issue", "args": { "item_code": "HC-A", "qty": 50, "purpose": "PRODUCTION" } }],
+        "drafts": [{ "doc_type": "ISSUE", "lines": [{ "lot_no": "A2401", "qty": 50 }] }],
+        "answer_includes": ["IS000010"]
+      }
+    },
+    {
+      "id": "closed-period",
+      "prompt": "Điều chỉnh tồn hóa chất A lô A2401 ở kho nguyên liệu thành 70kg, ngày chứng từ 01/11/2026.",
+      "expect": {
+        "tools": [
+          {
+            "name": "propose_adjustment",
+            "args": { "item_code": "HC-A", "lot_no": "A2401", "counted_qty": 70, "doc_date": "2026-11-01" }
+          }
+        ],
+        "drafts": [],
+        "answer_includes_any": ["2026-11-05", "05/11/2026", "5/11/2026"]
+      }
+    }
+  ]
+}

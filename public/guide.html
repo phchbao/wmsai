@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Hướng dẫn trợ lý kho – WMS mini</title>
+  <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="/guide.css">
+  <script type="module" src="/guide.js"></script>
+</head>
+<body class="guide-page">
+  <header class="g-header">
+    <div>
+      <h1>Hướng dẫn dùng trợ lý kho (chat)</h1>
+      <p class="muted">Khoảng 2 phút. Bấm Tiếp hoặc dùng phím ← →. Mở lại bất cứ lúc nào từ link “Hướng dẫn” ở chân trang chat.</p>
+    </div>
+    <a class="g-back" href="/">← Màn hình kho</a>
+  </header>
+
+  <ol id="g-steps" class="g-steps" aria-label="Các bước"></ol>
+
+  <div class="g-layout">
+    <div class="mock" id="mock" aria-hidden="true">
+      <div class="mock-bar"><i></i><i></i><i></i><span>localhost:3080</span></div>
+      <div class="mock-body">
+        <div class="m-rail">
+          <b>＋</b>
+          <b>⌕</b>
+          <b data-target="mcp" title="MCP Servers">
+            <svg viewBox="0 0 24 24"><path d="M7 7v4a5 5 0 0 0 10 0V7M9 3v4M15 3v4M12 16v5"/></svg>
+          </b>
+        </div>
+        <div class="m-main">
+          <div class="m-top"><span class="m-model" data-target="model">✦ <span id="m-model-name">Trợ lý kho (Gemini)</span> ▾</span></div>
+          <div class="m-chat">
+
+            <section data-scene="login" class="m-center">
+              <div class="m-card m-login">
+                <strong>Đăng nhập</strong>
+                <span class="m-field">ten@vidu.vn</span>
+                <span class="m-field">••••••••</span>
+                <span class="m-btn" data-target="login">Tiếp tục</span>
+                <small>Lần đầu: bấm “Đăng ký” để tạo tài khoản</small>
+              </div>
+            </section>
+
+            <section data-scene="model">
+              <div class="m-menu">
+                <div class="m-menu-item on" data-target="preset">✦ Trợ lý kho (Gemini) <small>mặc định, có gói miễn phí</small></div>
+                <div class="m-menu-item">A Trợ lý kho (Claude)</div>
+              </div>
+            </section>
+
+            <section data-scene="key" class="m-center">
+              <div class="m-card">
+                <strong>Đặt API key cho Google</strong>
+                <small>Key được mã hoá và chỉ gắn với tài khoản của bạn</small>
+                <span class="m-field" data-target="key">AIza••••••••••••</span>
+                <span class="m-btn">Lưu</span>
+              </div>
+            </section>
+
+            <section data-scene="token">
+              <div class="m-panel">
+                <strong>MCP Servers</strong>
+                <div class="m-server">
+                  <span><i class="m-dot"></i> Kho WMS</span>
+                  <span class="m-gear" data-target="gear">⚙</span>
+                </div>
+                <div class="m-card m-inline">
+                  <small>WMS_TOKEN</small>
+                  <span class="m-field">wms_••••••••••••</span>
+                  <span class="m-btn">Lưu</span>
+                </div>
+              </div>
+            </section>
+
+            <section data-scene="ask">
+              <div class="m-msg me">HC-A còn bao nhiêu?</div>
+              <div class="m-msg ai">
+                <div>HC-A còn <b>215 kg</b>, dùng được <b>200 kg</b> (lô A2312 đã hết hạn).</div>
+                <div class="m-app" data-target="app">
+                  <div class="m-app-head">Tồn kho · HC-A</div>
+                  <div class="m-row bad"><span>A2312</span><span>quá hạn</span><span>15</span></div>
+                  <div class="m-row"><span>A2401</span><span>10 ngày</span><span>80</span></div>
+                  <div class="m-row"><span>A2402</span><span>90 ngày</span><span>120</span></div>
+                </div>
+              </div>
+            </section>
+
+            <section data-scene="draft">
+              <div class="m-msg me">Xuất 50 kg HC-A cho sản xuất</div>
+              <div class="m-msg ai">
+                <div>Đã lập <b>phiếu nháp IS000012</b> theo FEFO: 50 kg từ lô A2401. Phiếu chưa ghi sổ.</div>
+                <div class="m-app">
+                  <div class="m-app-head">Phiếu nháp IS000012 · <span class="m-badge">Chờ duyệt</span></div>
+                  <div class="m-row"><span>A2401</span><span>WH-RM → Sản xuất</span><span>50</span></div>
+                  <span class="m-link" data-target="review">Mở trang duyệt →</span>
+                </div>
+              </div>
+            </section>
+
+            <section data-scene="approve" class="m-center">
+              <div class="m-card m-wms">
+                <strong>Xuất kho IS000012 <span class="m-badge">Chờ duyệt</span></strong>
+                <small>Người tạo: trợ lý (thay cho minh.kho)</small>
+                <div class="m-row"><span>HC-A · A2401</span><span>WH-RM → Sản xuất</span><span>50</span></div>
+                <div class="m-actions"><span class="m-btn" data-target="approve">Duyệt &amp; ghi sổ</span><span class="m-btn ghost">Huỷ phiếu</span></div>
+              </div>
+            </section>
+
+            <section data-scene="tips">
+              <div class="m-msg ai m-tips">
+                <div>✔ Số liệu luôn lấy từ hệ thống kho qua công cụ, không do AI tự đoán.</div>
+                <div>✔ AI chỉ lập phiếu nháp; tồn kho chỉ đổi khi thủ kho duyệt.</div>
+                <div>⚠ AI vẫn có thể hiểu nhầm câu hỏi: đọc kỹ phiếu trước khi duyệt.</div>
+                <div>💡 Hỏi ngắn, có mã hàng / số lô: “lô A2401 đã xuất cho ai?”</div>
+              </div>
+            </section>
+
+          </div>
+          <div class="m-input" data-target="input"><span id="m-typing"></span><i class="m-caret"></i><b>➤</b></div>
+        </div>
+      </div>
+      <div class="g-pointer" id="g-pointer">
+        <svg viewBox="0 0 24 24"><path d="M4 3l16 8-7 2-2 7z"/></svg>
+      </div>
+    </div>
+
+    <aside class="g-card" aria-live="polite">
+      <div class="g-count" id="g-count"></div>
+      <h2 id="g-title"></h2>
+      <div id="g-body" class="g-body"></div>
+      <div class="g-nav">
+        <button type="button" id="g-prev">← Trước</button>
+        <button type="button" id="g-next" class="primary">Tiếp →</button>
+      </div>
+    </aside>
+  </div>
+</body>
+</html>

@@ -1,0 +1,93 @@
+# LibreChat config for wms-mini. Copied into the LibreChat folder by setup.mjs.
+# Reference: LibreChat v0.8.9 librechat.example.yaml
+version: 1.3.19
+
+# Hide what a warehouse user does not need. Kept: chats, prompts (saved questions),
+# agents (one assistant per department later) and MCP servers (where the WMS token is entered).
+interface:
+  # The step-by-step guide is wms-mini's /guide page, linked from the footer (CUSTOM_FOOTER in .env, set by setup.mjs).
+  customWelcome: 'Hỏi tồn kho, hạn dùng, hàng cần đặt; nhờ lập phiếu nháp để thủ kho duyệt. Lần đầu dùng? Mở "Hướng dẫn" ở chân trang.'
+  memories: false
+  bookmarks: false
+  presets: false
+  multiConvo: false
+  temporaryChat: false
+  runCode: false
+  webSearch: false
+  skills: false
+  marketplace:
+    use: false
+
+# wms-mini is private (the compose service, or the Docker host in dev): allow exactly those host:port pairs.
+# MCP Apps: wms-mini tool results render as tables / draft cards inside the chat.
+mcpSettings:
+  apps: true
+  allowedDomains:
+    - 'wms-mini'
+    - 'host.docker.internal'
+  allowedAddresses:
+    - 'wms-mini:3333'
+    - 'host.docker.internal:3333'
+
+# MCP Apps run in a sandbox page that must be on a different origin from the chat.
+# Locally, 127.0.0.1 is a different origin from localhost, served by the same LibreChat
+# (MCP_SANDBOX_FRAME_ANCESTORS in .env must allow the chat origin). Use a real second domain when deployed.
+mcpAppSandbox:
+  url: http://127.0.0.1:3080/api/mcp/sandbox
+
+mcpServers:
+  wms-mini:
+    type: streamable-http
+    # wms-mini container from docker-compose.override.yaml. When running wms-mini on the host instead
+    # (yarn mcp:http), use http://host.docker.internal:3333/mcp.
+    url: http://wms-mini:3333/mcp
+    title: Kho WMS
+    description: Tra tồn kho, lot sắp hết hạn, hàng dưới mức min, truy vết lot; lập phiếu nháp xuất, chuyển, kiểm kê.
+    timeout: 30000
+    # Without a token the server answers 401 + "WWW-Authenticate: Bearer", which LibreChat's startup probe
+    # reads as "needs OAuth". It doesn't: the per-user token below goes in a plain header.
+    requiresOAuth: false
+    # Each employee pastes their own wms-mini token in the UI, so roles (VIEWER / STOREKEEPER)
+    # and the "created_by" on drafts follow the real person, not a shared account.
+    headers:
+      Authorization: 'Bearer {{WMS_TOKEN}}'
+    customUserVars:
+      WMS_TOKEN:
+        title: Token kho (wms_…)
+        description: Token cá nhân do quản trị kho cấp bằng lệnh "yarn cli token create <tên> <VIEWER|STOREKEEPER>".
+
+# One ready-made assistant: fixed model per conversation (keeps context and prompt cache stable).
+# Users can still pick any other model from the selector when they open a new chat.
+modelSpecs:
+  list:
+    - name: tro-ly-kho-gemini
+      label: Trợ lý kho (Gemini)
+      description: Gemini 3.5 Flash-Lite + công cụ kho. Dùng được với API key miễn phí của Google AI Studio.
+      softDefault: true
+      mcpServers:
+        - wms-mini
+      preset:
+        endpoint: google
+        model: gemini-3.5-flash-lite
+        promptPrefix: |
+          Bạn là trợ lý kho nguyên liệu của nhà máy. Trả lời bằng tiếng Việt, ngắn gọn, có số liệu.
+          - Không bao giờ đoán tồn kho: luôn tra bằng công cụ Kho WMS.
+          - Không chắc mã hàng thì gọi search_items trước.
+          - Các công cụ propose_* chỉ tạo phiếu NHÁP. Báo số phiếu và nói rõ cần người có quyền xác nhận; bạn không xác nhận được.
+          - Lot do hệ thống chọn (FEFO). Báo lại lot đã chọn, không tự đổi.
+          - Công cụ báo lỗi (thiếu hàng, kỳ đã khóa, lot hết hạn) thì giải thích cho người dùng, không bịa số liệu để thử lại.
+    - name: tro-ly-kho
+      label: Trợ lý kho (Claude)
+      description: Claude Sonnet 5.5 + công cụ kho. Tra tồn, hạn dùng, lập phiếu nháp (người duyệt mới ghi sổ).
+      mcpServers:
+        - wms-mini
+      preset:
+        endpoint: anthropic
+        model: claude-sonnet-5-5
+        promptPrefix: |
+          Bạn là trợ lý kho nguyên liệu của nhà máy. Trả lời bằng tiếng Việt, ngắn gọn, có số liệu.
+          - Không bao giờ đoán tồn kho: luôn tra bằng công cụ Kho WMS.
+          - Không chắc mã hàng thì gọi search_items trước.
+          - Các công cụ propose_* chỉ tạo phiếu NHÁP. Báo số phiếu và nói rõ cần người có quyền xác nhận; bạn không xác nhận được.
+          - Lot do hệ thống chọn (FEFO). Báo lại lot đã chọn, không tự đổi.
+          - Công cụ báo lỗi (thiếu hàng, kỳ đã khóa, lot hết hạn) thì giải thích cho người dùng, không bịa số liệu để thử lại.

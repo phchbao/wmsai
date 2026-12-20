@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>WMS mini</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --text: light-dark(#1d2330, #e6e8ec);
+      --muted: light-dark(#667085, #9aa3b2);
+      --line: light-dark(#e4e7ec, #343b48);
+      --head: light-dark(#fafbfc, #232833);
+      --accent: light-dark(#1f6feb, #5b9bff);
+      --ok: light-dark(#157f3d, #4cc27a);
+      --warn: light-dark(#b54708, #f0a24b);
+      --bad: light-dark(#c01c28, #ff7b84);
+      --chip: light-dark(#eef2f7, #2b313c);
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      font-size: 13px;
+      color: var(--text);
+    }
+    :root[data-theme="light"] { color-scheme: light; }
+    :root[data-theme="dark"] { color-scheme: dark; }
+    body { margin: 0; padding: 4px; background: transparent; }
+    h3 { font-size: 14px; margin: 0 0 8px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .sub { color: var(--muted); margin: -4px 0 8px; }
+    table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
+    th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; background: var(--head); }
+    .num { text-align: right; font-variant-numeric: tabular-nums; }
+    tr.expired td { color: var(--bad); }
+    .badge { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; background: var(--chip); color: var(--muted); }
+    .badge.DRAFT, .badge.warn { color: var(--warn); }
+    .badge.DONE { color: var(--ok); }
+    .badge.bad { color: var(--bad); }
+    .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+    button { font: inherit; padding: 6px 12px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--text); cursor: pointer; }
+    button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.danger { color: var(--bad); }
+    button:disabled { opacity: .5; cursor: default; }
+    .note { color: var(--muted); margin-top: 8px; }
+    .error { color: var(--bad); }
+    .empty { color: var(--muted); padding: 8px 0; }
+  </style>
+</head>
+<body>
+  <div id="root" class="empty">Đang chờ dữ liệu…</div>
+  <!--VIEW_SCRIPT-->
+</body>
+</html>

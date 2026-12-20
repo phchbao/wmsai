@@ -1,0 +1,35 @@
+{
+  "name": "wms-mini",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Mini WMS (lot/expiry, double-entry stock moves) exposed to AI through an MCP server",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "mcp": "node bin/wms-mcp.mjs",
+    "mcp:http": "tsx src/mcp/http-main.ts",
+    "cli": "tsx src/cli.ts",
+    "test": "tsx --test test/allocate.test.ts test/ledger.test.ts test/mcp.test.ts test/http.test.ts test/view.test.ts test/import.test.ts test/access.test.ts",
+    "typecheck": "tsc --noEmit",
+    "eval": "tsx eval/run.ts"
+  },
+  "dependencies": {
+    "@electric-sql/pglite": "^0.6.3",
+    "@modelcontextprotocol/ext-apps": "^2.2.0",
+    "@modelcontextprotocol/node": "^2.1.3",
+    "@modelcontextprotocol/server": "^2.6.0",
+    "exceljs": "^4.4.0",
+    "pg": "^8.23.1",
+    "tsx": "^4.23.16",
+    "zod": "^4"
+  },
+  "devDependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@types/node": "20",
+    "@types/pg": "^8.23.1",
+    "typescript": "^7.1.2"
+  }
+}

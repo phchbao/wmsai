@@ -1,0 +1,61 @@
+# Copied into the LibreChat folder by setup.mjs. Tuned for Rancher Desktop / Docker on Windows.
+services:
+  api:
+    # Numbered release instead of the dev image the base compose file uses.
+    image: registry.librechat.ai/librechat-ai/librechat:latest
+    volumes:
+      - type: bind
+        source: ./librechat.yaml
+        target: /app/librechat.yaml
+    # The base file maps host.docker.internal to host-gateway (the VM's docker bridge). On Rancher Desktop
+    # that address cannot reach Windows; its built-in DNS name can, even for a server bound to 127.0.0.1.
+    # Docker Desktop resolves the name natively too, so dropping the mapping works on both.
+    extra_hosts: !reset []
+
+  # Windows folders bind-mounted into the VM are not writable for a non-root container user, and MongoDB
+  # does not like them anyway: keep database files in Docker volumes (inside the VM) instead.
+  # UID/GID are 0 in .env (local demo only), so logs/uploads on the Windows side stay writable too.
+  mongodb:
+    volumes: !override
+      - mongo-data:/data/db
+  meilisearch:
+    volumes: !override
+      - meili-data:/meili_data
+
+  # wms-mini and its own PostgreSQL. setup.mjs fills in the build path and WMS_DB_PASSWORD (.env).
+  # LibreChat reaches it as http://wms-mini:3333/mcp; the browser as http://localhost:3333.
+  wms-db:
+    image: postgres:17-alpine
+    container_name: wms-db
+    restart: always
+    environment:
+      POSTGRES_DB: wms
+      POSTGRES_USER: wms
+      POSTGRES_PASSWORD: ${WMS_DB_PASSWORD:?run "node librechat/setup.mjs" in wms-mini first}
+    volumes:
+      - wms-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U wms -d wms']
+      interval: 5s
+      retries: 12
+
+  wms-mini:
+    build: __WMS_MINI_DIR__
+    container_name: wms-mini
+    restart: always
+    depends_on:
+      wms-db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://wms:${WMS_DB_PASSWORD}@wms-db:5432/wms
+      WMS_SEED_DEMO: 'true'
+      WMS_ALLOWED_HOSTS: localhost,127.0.0.1,wms-mini
+      WMS_PUBLIC_URL: http://localhost:3333
+      TZ: Asia/Ho_Chi_Minh
+    ports:
+      - '127.0.0.1:3333:3333'
+
+volumes:
+  mongo-data:
+  meili-data:
+  wms-db-data:

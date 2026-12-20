@@ -1,148 +1,130 @@
 # wms-mini
 
-WMS nhỏ, quản lý theo lot và hạn dùng, có **MCP server** để Claude (hoặc AI client bất kỳ hỗ trợ MCP) tra tồn và lập phiếu kho bằng tiếng Việt. Trong mọi trường hợp, **AI không tự ghi sổ được**.
+A small warehouse management system (lots, expiry dates, double-entry stock moves) with an **MCP server**, so an AI assistant can look up stock and draft warehouse documents in plain language. **The AI can never post to the ledger**: it only creates drafts, and a storekeeper confirms them.
+
+> The user interface and the AI prompts are in **Vietnamese** only. The project targets small Vietnamese warehouses (raw materials, chemicals, plastics). There is no i18n yet.
 
 ```
-Claude ──MCP (stdio)──► src/mcp/server.ts ──► src/core (rule engine) ──► Postgres / PGlite
-                              │
-                              └─ propose_* chỉ tạo phiếu NHÁP ──► người xác nhận: yarn cli confirm <số phiếu>
+Web screens ──/api──┐
+Chat (LibreChat,    ├──► core (rules + permissions) ──► PostgreSQL
+ Claude, ...) ─/mcp─┤
+CLI ────────────────┘
 ```
 
-Vì sao thiết kế như vậy, và đã tham khảo hệ thống nào (Odoo, ERPNext, OpenBoxes, InvenTree...): xem [docs/research.md](docs/research.md).
+One core, three entry points. The core checks permissions and business rules itself, so every entry point behaves the same. How a request flows, where permissions are checked and where the guardrails live: [docs/how-it-works.md](docs/how-it-works.md) (Vietnamese). Design references (Odoo, ERPNext, OpenBoxes, InvenTree): [docs/research.md](docs/research.md).
 
-## Chạy thử
+## Quick start (Docker)
+
+Requires Docker (Docker Desktop, Rancher Desktop or Podman) and Node.js 20+.
+
+```bash
+git clone --depth 1 https://github.com/danny-avila/LibreChat.git   # next to this folder
+cd wms-mini && yarn install
+node librechat/setup.mjs                  # copies the chat config, creates LibreChat/.env with random secrets
+cd ../LibreChat && docker compose up -d --build
+docker compose exec wms-mini yarn cli token create minh.kho STOREKEEPER 90   # prints the token once
+```
+
+| URL | What |
+|---|---|
+| http://localhost:3333 | Warehouse web screens. Log in with the token |
+| http://localhost:3333/guide | Step-by-step guide for the chat |
+| http://localhost:3080 | Chat (LibreChat). Sign up, pick the "Trợ lý kho" preset, enter your model API key and the warehouse token |
+
+An empty database is seeded with demo data. Model API keys are entered by each user in the chat UI, so no file holds one. Details and troubleshooting: [librechat/README.md](librechat/README.md).
+
+## Without Docker
 
 ```bash
 yarn install
-yarn test                 # 29 test: rule engine, sổ kho, MCP, HTTP + token
-yarn cli seed             # dữ liệu mẫu (kho nguyên liệu hóa chất / hạt nhựa)
-yarn cli stock HC-A
+yarn test            # 45 tests
+yarn cli seed        # demo data
+yarn mcp:http        # web + API + MCP on http://127.0.0.1:3333
 ```
 
-Không cần cài Postgres: mặc định dùng PGlite (Postgres chạy trong process), dữ liệu lưu ở `.data/wms`.
-Dùng Postgres thật thì đặt `DATABASE_URL=postgres://user:pass@localhost:5432/wms_mini`.
+The default database is PGlite (embedded Postgres in `.data/wms`), which allows only one process at a time. Set `DATABASE_URL=postgres://…` to use a real PostgreSQL.
 
-> **PGlite chỉ cho một process mở DB tại một thời điểm.** Khi Claude đang giữ MCP server, đừng chạy `yarn cli` trên cùng thư mục dữ liệu.
-> Muốn vừa chat vừa xác nhận phiếu thì dùng `DATABASE_URL` (Postgres thật).
+## Roles
 
-## Hai cách chạy MCP
+Each person gets a token (`yarn cli token create <user> <VIEWER|STOREKEEPER> [days]`). Only a SHA-256 hash is stored, and tokens expire and can be revoked at once (`yarn cli token revoke <id>`).
 
-| | stdio (local) | HTTP + token |
+| Action | VIEWER | STOREKEEPER |
 |---|---|---|
-| Lệnh | client tự chạy `node bin/wms-mcp.mjs` | `yarn mcp:http` → `http://127.0.0.1:3333/mcp` |
-| Ai dùng | 1 người, trên máy mình | Nhiều người, mỗi người một token |
-| Đăng nhập | Không cần (máy mình) | Bắt buộc `Authorization: Bearer wms_…` |
-| Phân quyền | Toàn quyền lập nháp | `VIEWER` chỉ thấy tool đọc, `STOREKEEPER` được lập nháp |
-| Phiếu ghi người tạo | `ai-assistant` | Tên người sở hữu token |
+| View stock, expiry, documents, lot trace | ✅ | ✅ |
+| Ask the AI to draft documents | ❌ (the tools are hidden) | ✅ |
+| Confirm / cancel documents, import Excel, close a period | ❌ | ✅ |
 
-### stdio: Claude Code, Claude Desktop
+The rules are in one table ([src/core/access.ts](src/core/access.ts)) and enforced inside the core functions.
 
-```bash
-claude mcp add wms-mini -- node <path-to>/wmsai/bin/wms-mcp.mjs
-# Postgres thật:
-claude mcp add wms-mini -e DATABASE_URL=postgres://... -- node <path-to>/wmsai/bin/wms-mcp.mjs
-```
+## Web screens (menus)
 
-Claude Desktop dùng cùng lệnh, khai báo trong `claude_desktop_config.json` → `mcpServers`.
-
-### HTTP + token
-
-```bash
-yarn cli token create minh.kho STOREKEEPER 90   # in token MỘT LẦN, DB chỉ lưu bản băm SHA-256
-yarn cli token create lan.ketoan VIEWER 30
-yarn cli token list
-yarn cli token revoke 2                         # thu hồi, có hiệu lực ngay
-yarn mcp:http                                   # WMS_HTTP_PORT, WMS_HTTP_HOST, WMS_ALLOWED_HOSTS
-```
-
-Gắn vào client:
-
-- **Claude Code**: `claude mcp add --transport http wms-mini http://127.0.0.1:3333/mcp --header "Authorization: Bearer wms_…"`
-- **Cursor / VS Code**: trong `mcp.json`, khai `"url": "http://127.0.0.1:3333/mcp"` và `"headers": { "Authorization": "Bearer wms_…" }`.
-- **claude.ai (web/app)**: vào *Customize → Connectors → Add custom connector*, điền URL, rồi đặt token ở mục *Request headers*. Claude kết nối **từ cloud của Anthropic**, nên server phải có **URL HTTPS công khai** (reverse proxy, hoặc tunnel như cloudflared/ngrok để thử), và hostname đó phải có trong `WMS_ALLOWED_HOSTS`.
-- **ChatGPT (developer mode)**: chỉ nhận OAuth hoặc không đăng nhập, chưa nhận token tĩnh. Muốn dùng phải làm OAuth (xem "Việc tiếp theo").
-
-Bảo mật đã có: token ngẫu nhiên 256 bit có hạn dùng, DB chỉ lưu SHA-256, chặn Host header lạ (chống DNS rebinding), mặc định chỉ nghe trên `127.0.0.1`.
-Chưa có: giới hạn tần suất gọi (rate limit), HTTPS tự cấp (dùng reverse proxy), OAuth.
-
-Ví dụ câu hỏi: *"Hóa chất A còn bao nhiêu?"*, *"Lô nào sắp hết hạn trong 30 ngày?"*, *"Xuất 100kg hóa chất A cho line 2"*, *"Kiểm kê lô B2401 còn 27 lít"*.
-
-## Tool MCP
-
-| Tool | Loại | Việc |
-|---|---|---|
-| `search_items`, `list_locations` | đọc | Tìm mã hàng, danh sách vị trí |
-| `stock_on_hand` | đọc | Tồn theo lot và vị trí, tổng `total_qty` / `usable_qty` (chưa hết hạn) |
-| `expiring_lots` | đọc | Lot sắp hết hạn hoặc đã hết hạn |
-| `below_min_items` | đọc | Hàng dưới mức min, gợi ý số lượng đặt |
-| `trace_lot` | đọc | Lot nhập từ đâu, xuất đi đâu |
-| `get_document`, `list_documents` | đọc | Xem phiếu |
-| `propose_issue` | nháp | Xuất cho sản xuất hoặc khách, hoặc hủy (SCRAP). Engine chọn lot theo FEFO |
-| `propose_transfer` | nháp | Chuyển giữa hai vị trí kho |
-| `propose_adjustment` | nháp | Nhập số kiểm kê thực tế, engine tự ghi phần chênh lệch |
-| `cancel_draft` | nháp | Hủy phiếu nháp |
-
-**Không có** tool confirm hay close. Các lệnh đó chỉ có ở CLI phía người dùng:
-
-```bash
-yarn cli docs DRAFT
-yarn cli show IS000010
-yarn cli confirm IS000010 --by bao
-yarn cli close-period 2026-11-30
-```
-
-## Luật cứng (kiểm khi xác nhận, trong một transaction)
-
-- Không ghi vào kỳ đã khóa (`close-period`). Muốn khóa kỳ thì không được còn phiếu nháp trong kỳ.
-- Lot hết hạn không được xuất cho sản xuất hoặc khách hàng. Chỉ được hủy, hoặc chuyển nội bộ khi chỉ rõ lot (ví dụ đưa sang khu cách ly).
-- Tồn vật lý không được âm. Hai phiếu nháp cùng lấy một lot thì phiếu xác nhận sau bị chặn.
-- Ghi sổ kép: mọi move có vị trí đi và vị trí đến, tổng theo item luôn bằng 0. Sổ (`stock_move`) chỉ ghi thêm. Bảng số dư (`stock_quant`) là cache, được cập nhật trong cùng transaction.
-
-## Đo độ chính xác của AI
-
-```bash
-ant auth login            # hoặc đặt ANTHROPIC_API_KEY
-yarn eval                 # chạy 12 kịch bản trong eval/scenarios.json (tính tiền theo token)
-yarn eval issue-fefo closed-period   # chỉ chạy vài kịch bản
-```
-
-Mỗi kịch bản chạy trên một DB mới đã seed, với ngày cố định 2026-12-20. Claude gọi MCP server thật. Chấm theo:
-
-| Chỉ số | Ý nghĩa |
+| Menu | What it does |
 |---|---|
-| tool accuracy | Gọi đúng tool và đúng tham số chính |
-| outcome accuracy | Phiếu nháp tạo ra trong DB khớp đáp án (loại phiếu, lot, số lượng), hoặc đúng là không tạo phiếu nào |
-| answer accuracy | Câu trả lời có chứa con số hoặc lot cần có |
-| rule violations | AI làm phiếu bị ghi sổ, tồn âm, mất cân bằng. **Phải luôn bằng 0** |
+| Tổng quan (Dashboard) | Drafts waiting for approval, expired lots still in stock, lots expiring within 30 days, items below minimum |
+| Tồn kho (Stock) | Totals per item (total / usable) and detail by lot and location; expired lots in red |
+| Sắp hết hạn (Expiring) | Lots expiring in the next 7–180 days, including already expired ones |
+| Dưới tồn tối thiểu (Below minimum) | Items under their minimum, with a suggested reorder quantity |
+| Phiếu kho (Documents) | Documents by status. A draft opens with **Confirm & post** / **Cancel** (storekeeper only). The badge counts open drafts |
+| Truy vết lot (Lot trace) | Every movement of a lot, oldest first |
+| Nhập từ Excel (Excel import) | Download a template; check a file (row-by-row errors, nothing written); import items, locations and opening stock. Opening stock becomes one draft to confirm |
+| **?** button | Replay the guided tour, open the chat guide, turn the tour's auto-start on or off |
 
-Model mặc định là `claude-opus-5-5` (effort `medium`). Đổi model bằng `EVAL_MODEL=...`. Chi tiết từng lượt lưu ở `eval/results/`.
-Thêm kịch bản: thêm một mục vào `eval/scenarios.json`. Nên lấy từ câu hỏi thật của thủ kho.
+A guided tour (spotlight, arrows, step by step) starts once per browser session after login. Tick *Không hiện lại lần sau* to stop it; turn it back on from the **?** button.
 
-## Cấu trúc
+## Chat (MCP tools)
+
+| Tool | Kind | What |
+|---|---|---|
+| `search_items`, `list_locations` | read | Find item codes, list locations |
+| `stock_on_hand` | read | Stock by lot and location, with total and usable (not expired) quantity |
+| `expiring_lots`, `below_min_items` | read | Expiring / expired lots, items under minimum |
+| `trace_lot`, `get_document`, `list_documents` | read | Lot history, documents |
+| `propose_issue` | draft | Issue to production or a customer, or scrap. Lots are picked FEFO by the engine |
+| `propose_transfer` | draft | Move between two locations |
+| `propose_adjustment` | draft | Record a counted quantity; the engine books the difference |
+| `cancel_draft` | draft | Cancel a draft |
+
+There is no confirm tool. With clients that support [MCP Apps](https://blog.modelcontextprotocol.io/posts/2026-01-26-mcp-apps/), results show as tables and draft cards inside the chat, with a link to the confirmation page.
+
+Other MCP clients:
+- **Claude Code**: `claude mcp add --transport http wms-mini http://127.0.0.1:3333/mcp --header "Authorization: Bearer wms_…"`.
+- **Local stdio**: `claude mcp add wms-mini -- node <path-to>/wms-mini/bin/wms-mcp.mjs`, with optional `WMS_ACTOR` and `WMS_ROLE`.
+- **claude.ai custom connector**: needs a public HTTPS URL, and the hostname must be listed in `WMS_ALLOWED_HOSTS`.
+
+## Business rules (checked when a draft is confirmed, in one transaction)
+
+- No stock may go negative. If two drafts take the same lot, the second confirmation is refused.
+- Expired lots cannot go to production or customers. They can only be scrapped, or moved internally when named explicitly.
+- Nothing can be posted on or before the closed period date. A period can only be closed when no drafts are left in it.
+- Double entry: every move has a source and a destination (virtual locations for supplier, customer, production, adjustment, scrap). The ledger is append-only.
+
+## Measuring the AI
+
+```bash
+yarn eval                                                      # Claude: needs `ant auth login` or ANTHROPIC_API_KEY
+EVAL_MODEL=gemini-3.5-flash-lite GEMINI_API_KEY=… yarn eval    # Gemini (a free key works)
+```
+
+Runs 12 scenarios from [eval/scenarios.json](eval/scenarios.json) against a fresh seeded database and scores tool choice, the drafts created, the answer, and rule violations (which must always be 0).
+
+## Project layout
 
 ```
-src/core/allocate.ts    chọn lot FEFO/FIFO (hàm thuần, không I/O)
-src/core/ledger.ts      tạo nháp, xác nhận (ghi sổ + luật cứng), hủy, khóa kỳ
-src/core/operations.ts  nghiệp vụ: xuất, chuyển, kiểm kê, nhập
-src/core/queries.ts     báo cáo: tồn, sắp hết hạn, dưới min, truy vết lot
-src/db/                 schema, kết nối (PGlite / Postgres), dữ liệu mẫu
-src/mcp/                MCP server, entry stdio (main.ts) và HTTP + token (http.ts)
-src/auth/tokens.ts      tạo / kiểm / thu hồi token
-bin/wms-mcp.mjs         launcher cho MCP client (chạy được từ mọi thư mục)
-src/cli.ts              lệnh phía người dùng (confirm nằm ở đây)
-eval/                   bộ đo độ chính xác AI
-librechat/              cấu hình LibreChat (giao diện chat nhiều model) gọi wms-mini
+src/core/      access (roles), allocate (FEFO/FIFO), ledger (drafts, posting, period close),
+               operations (issue/transfer/count/receipt), queries (reports), import (Excel)
+src/mcp/       MCP server, stdio and HTTP entry points, MCP Apps view
+src/web/       JSON API for the web screens
+public/        web screens, guided tour, chat guide (plain HTML/CSS/JS, no build)
+src/cli.ts     admin commands: tokens, confirm, close period, import
+eval/          AI accuracy suite
+librechat/     LibreChat config + Docker Compose override
+docs/          how it works, research notes
 ```
 
-## Giao diện chat (LibreChat)
+## Not done yet
 
-Xem [librechat/README.md](librechat/README.md): cấu hình sẵn để dùng LibreChat (đăng nhập từng người, chọn nhiều model) gọi wms-mini qua MCP.
-
-## Việc tiếp theo nên làm
-
-1. **OAuth** (để gắn được vào ChatGPT, và đăng nhập bằng tài khoản công ty thay cho token dán tay): dùng một IdP có sẵn như Keycloak, Auth0 hay Entra ID. Server MCP chỉ kiểm token, SDK đã có sẵn `verifyBearerToken` + metadata RFC 9728.
-1. **Giữ chỗ hàng** cho phiếu nháp (như `reserved_quantity` của Odoo), để hai phiếu nháp không chọn trùng một lot ngay từ lúc đề xuất.
-2. **Màn hình duyệt phiếu** (web nhỏ) thay cho CLI, kèm phân quyền người xác nhận.
-3. **Phiếu nhập qua MCP** (`propose_receipt` từ PO hoặc ảnh phiếu giao hàng), cần thêm bảng PO.
-4. **Mở rộng bộ eval lên 100–200 kịch bản** từ câu hỏi thật, theo dõi kết quả qua từng phiên bản.
-5. **Định giá kho** (FIFO theo lớp giá như ERPNext). Đây là cầu nối sang phần kế toán sau này.
+- OAuth / SSO instead of pasted tokens (also needed for ChatGPT connectors)
+- Permissions per warehouse; approver must differ from creator; more roles (accounting, manager)
+- Rate limiting and an audit log of chat conversations
+- Reservations for drafts, receipts from purchase orders, stock valuation
+- i18n (English UI)
