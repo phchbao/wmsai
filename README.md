@@ -128,3 +128,7 @@ docs/          how it works, research notes
 - Rate limiting and an audit log of chat conversations
 - Reservations for drafts, receipts from purchase orders, stock valuation
 - i18n (English UI)
+
+## License
+
+[MIT](LICENSE). LibreChat, used as the chat UI, is a separate project under its own MIT license and is not included here.

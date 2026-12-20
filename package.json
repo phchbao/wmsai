@@ -2,6 +2,7 @@
   "name": "wms-mini",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "Mini WMS (lot/expiry, double-entry stock moves) exposed to AI through an MCP server",
   "engines": {
